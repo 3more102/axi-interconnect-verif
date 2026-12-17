@@ -25,9 +25,8 @@ module ucie_responder_model #(
   endfunction
 
   initial begin
-    stall_pct = 0; seed = 32'h1a2b3c4d;
-    void'($value$plusargs("STALL_PCT=%d", stall_pct));
-    void'($value$plusargs("SEED=%d", seed));
+    if (!$value$plusargs("STALL_PCT=%d", stall_pct)) stall_pct = 0;
+    if (!$value$plusargs("SEED=%d", seed)) seed = 32'h1a2b3c4d;
     if (stall_pct < 0) stall_pct = 0;
     if (stall_pct > 100) stall_pct = 100;
     for (i = 0; i < MEM_WORDS; i++) mem[i] = 32'h1000_0000 + i;
@@ -56,7 +55,8 @@ module ucie_responder_model #(
         logic [1:0] resp;
         int unsigned idx;
         op=rx_flit[127:124]; addr=rx_flit[123:92]; data=rx_flit[91:60]; strb=rx_flit[59:56]; tag=rx_flit[53:46];
-        idx=addr[11:2]; resp=(addr[31:28] == 4'hF) ? 2'b10 : 2'b00;
+        idx = {2'b0, addr[31:2]};
+        resp = ((addr[31:28] == 4'hF) || (idx >= MEM_WORDS)) ? 2'b10 : 2'b00;
         if (op == UOP_WR_REQ) begin
           if (resp == 2'b00) begin
             if (strb[0]) mem[idx][7:0] <= data[7:0];
@@ -66,7 +66,7 @@ module ucie_responder_model #(
           end
           rsp_q <= pack_rsp(UOP_WR_RSP, '0, resp, tag); rsp_pending <= 1'b1;
         end else if (op == UOP_RD_REQ) begin
-          rsp_q <= pack_rsp(UOP_RD_RSP, mem[idx], resp, tag); rsp_pending <= 1'b1;
+          rsp_q <= pack_rsp(UOP_RD_RSP, (resp == 2'b00) ? mem[idx] : 32'h0, resp, tag); rsp_pending <= 1'b1;
         end
       end
     end

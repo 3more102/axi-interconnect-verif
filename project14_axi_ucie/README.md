@@ -48,3 +48,7 @@ bash scripts/run_rtl_smoke.sh
 ## Scope boundary
 
 The UCIe side is an abstract verification transaction transport. It is not a claim of complete UCIe PHY, link-layer, or protocol-stack compliance. A compliant UCIe BFM/IP should replace this abstraction in the later integration phase.
+
+The abstract responder exposes a zero-based region of MEM_WORDS 32-bit
+words. Out-of-range requests return SLVERR; failed reads return zero, and
+failed writes do not change memory. This is a test model, not UCIe conformance.
