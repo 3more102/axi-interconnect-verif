@@ -26,3 +26,32 @@ def test_ucb_prefers_higher_mean_after_initial_exploration():
 def test_state_round_count_matches_observations():
     s=default_state(); observe(s,"mixed",{"a"}); observe(s,"boundary",{"b"}); observe(s,"errors",{"c"})
     assert s["rounds"]==3; assert sum(v["pulls"] for v in s["scenarios"].values())==3
+
+
+def test_retired_scenario_does_not_shift_active_exploration(tmp_path):
+    from coverage_guide import load_state, save_state
+
+    state = default_state()
+    for name in SCENARIOS:
+        state["scenarios"][name]["pulls"] = 100
+    state["scenarios"]["mixed"]["reward_sum"] = 400.0
+    state["scenarios"]["boundary"]["pulls"] = 1
+    assert choose_next(state) == "mixed"
+
+    # An old regression workspace can contain counters for a retired scenario.
+    state["scenarios"]["retired"] = {"pulls": 1_000_000, "reward_sum": 0.0}
+    checkpoint = tmp_path / "state.json"
+    save_state(checkpoint, state)
+    assert choose_next(load_state(checkpoint)) == "mixed"
+
+
+def test_retired_scenario_cannot_contaminate_active_coverage():
+    import copy
+    import pytest
+
+    state = default_state()
+    state["scenarios"]["retired"] = {"pulls": 3, "reward_sum": 0.0, "last_reward": 0.0}
+    before = copy.deepcopy(state)
+    with pytest.raises(ValueError, match="unknown scenario"):
+        observe(state, "retired", {"retired.bin"})
+    assert state == before
