@@ -23,7 +23,7 @@ def read_bins(path: Path)->Set[str]:
     return {line.strip() for line in path.read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")}
 
 def observe(state: dict,scenario: str,bins: Iterable[str])->int:
-    if scenario not in state["scenarios"]: raise ValueError(f"unknown scenario: {scenario}")
+    if scenario not in SCENARIOS: raise ValueError(f"unknown scenario: {scenario}")
     global_bins=set(state["global_bins"]); run_bins=set(bins); new_bins=run_bins-global_bins; reward=len(new_bins)
     st=state["scenarios"][scenario]; st["pulls"]+=1; st["reward_sum"]+=float(reward); st["last_reward"]=float(reward)
     state["rounds"]+=1; state["global_bins"]=sorted(global_bins|run_bins); return reward
@@ -31,7 +31,7 @@ def observe(state: dict,scenario: str,bins: Iterable[str])->int:
 def choose_next(state: dict,exploration: float=1.4)->str:
     for s in SCENARIOS:
         if state["scenarios"][s]["pulls"]==0: return s
-    total=max(1,sum(v["pulls"] for v in state["scenarios"].values()))
+    total=max(1,sum(state["scenarios"][s]["pulls"] for s in SCENARIOS))
     best_s=SCENARIOS[0]; best_score=float("-inf")
     for s in SCENARIOS:
         st=state["scenarios"][s]; mean=st["reward_sum"]/st["pulls"]; bonus=exploration*math.sqrt(math.log(total)/st["pulls"]); score=mean+bonus
