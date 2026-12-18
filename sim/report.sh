@@ -14,7 +14,7 @@
 set -u
 cd "$(dirname "$0")"
 
-LOGDIR=logs
+LOGDIR=${1:-logs}
 if [ ! -d "$LOGDIR" ]; then
     echo "report.sh: no $LOGDIR directory -- run 'make regress' first" >&2
     exit 1
