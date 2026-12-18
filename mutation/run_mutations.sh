@@ -25,6 +25,15 @@ SCRATCH=$(pwd)/scratch
 CATALOGUE=mutations.txt
 
 want=("$@")
+for id in "${want[@]}"; do
+    if ! awk -F'|' -v wanted="$id" '
+        $1 !~ /^#/ && NF > 1 && $1 == wanted { found=1 }
+        END { exit !found }
+    ' "$CATALOGUE"; then
+        printf 'Unknown mutation ID: %s\n' "$id" >&2
+        exit 1
+    fi
+done
 
 run_sim_target() {           # $1 = scratch tree, $2 = tb:test
     local tree=$1 tb=${2%%:*} test=${2##*:}
@@ -63,7 +72,7 @@ rm -rf "$BASE/sim/build" "$BASE/sim/logs" "$BASE"/formal/*/ 2>/dev/null
 ( cd "$BASE/sim" && make --no-print-directory compile >/dev/null 2>&1 ) || {
     echo "baseline build FAILED -- aborting"; exit 1; }
 
-killed=0; survived=0; noop=0; total=0
+killed=0; survived=0; noop=0; basefail=0; total=0
 declare -a rows
 
 printf '%-5s %-9s %-8s %s\n' "ID" "TIER" "RESULT" "DESCRIPTION"
@@ -83,6 +92,7 @@ while IFS='|' read -r id file sedexpr tier targets desc; do
     if [ "$nbase" -ne 0 ]; then
         printf '%-5s %-9s %-8s %s\n' "$id" "$tier" "BASEFAIL" "$desc"
         rows+=("$id|$tier|BASEFAIL|$desc")
+        basefail=$((basefail + 1))
         continue
     fi
 
@@ -121,6 +131,6 @@ while IFS='|' read -r id file sedexpr tier targets desc; do
 done < "$CATALOGUE"
 
 echo
-echo "MUTATION SCORE: $killed/$total killed  ($survived survived, $noop no-op)"
+echo "MUTATION SCORE: $killed/$total killed  ($survived survived, $noop no-op, $basefail baseline failures)"
 rm -rf "$BASE"
-[ "$survived" -eq 0 ] && [ "$noop" -eq 0 ]
+[ "$total" -gt 0 ] && [ "$killed" -eq "$total" ]
