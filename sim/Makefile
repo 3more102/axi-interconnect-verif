@@ -65,7 +65,7 @@ REGRESS_S7 := \
   tb_axi4_mem_slave:random \
   tb_axi4_interconnect:random
 
-.PHONY: all compile run regress synth clean
+.PHONY: all compile run regress test-verdict synth clean
 
 all: compile
 
@@ -95,8 +95,9 @@ run: $(BUILD)/$(TB).vvp | $(LOGS)
 	if [ -n "$(SEED)" ]; then args="$$args +SEED=$(SEED)"; log="$${log}__s$(SEED)"; fi; \
 	if [ -n "$(DUMP)" ]; then args="$$args +DUMP"; fi; \
 	log="$${log}.log"; \
-	$(VVP) $(BUILD)/$(TB).vvp $$args > "$$log" 2>&1; \
-	if grep -q '=== TEST PASSED' "$$log"; then \
+	rc=0; $(VVP) $(BUILD)/$(TB).vvp $$args > "$$log" 2>&1 || rc=$$?; \
+	if [ "$$rc" -ne 0 ]; then printf '\nSIMULATOR_EXIT_STATUS=%s\n' "$$rc" >> "$$log"; fi; \
+	if [ "$$rc" -eq 0 ] && grep -Fxq "=== TEST PASSED: $(TEST) ===" "$$log"; then \
 	  echo "PASS  $(TB)  $(TEST)  seed=$${SEED:-1}"; \
 	else \
 	  echo "FAIL  $(TB)  $(TEST)  seed=$${SEED:-1}   -> $$log"; exit 1; \
@@ -115,7 +116,10 @@ regress: compile | $(LOGS)
 	  tb=$${spec%%:*}; test=$${spec##*:}; \
 	  $(MAKE) --no-print-directory run TB=$$tb TEST=$$test SEED=7 || true; \
 	done
-	@./report.sh
+	@bash ./report.sh
+
+test-verdict:
+	@VVP="$(VVP)" bash ./test_verdict.sh
 
 # ---- synthesis sanity -------------------------------------------------------
 synth:

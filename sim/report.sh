@@ -5,7 +5,7 @@
 #
 # Reads every logs/*.log produced by `make regress`, prints one row per run,
 # aggregates the functional-coverage lines, and exits non-zero if any run did
-# not print "=== TEST PASSED".
+# not print its exact PASS marker or the simulator exited nonzero.
 #
 # A log with no verdict at all (crash, or watchdog before the summary) counts
 # as a failure -- absence of a PASS is never treated as success.
@@ -42,7 +42,8 @@ for log in "${logs[@]}"; do
         *)     test=$rest;         seed=1 ;;
     esac
 
-    if grep -q '=== TEST PASSED' "$log"; then
+    if ! grep -q '^SIMULATOR_EXIT_STATUS=' "$log" &&
+       grep -Fxq "=== TEST PASSED: $test ===" "$log"; then
         result=PASS
         pass=$((pass + 1))
     else
