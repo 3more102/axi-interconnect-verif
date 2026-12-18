@@ -115,7 +115,7 @@ regress: compile | $(LOGS)
 	  tb=$${spec%%:*}; test=$${spec##*:}; \
 	  $(MAKE) --no-print-directory run TB=$$tb TEST=$$test SEED=7 || true; \
 	done
-	@./report.sh
+	@bash ./report.sh "$(LOGS)"
 
 # ---- synthesis sanity -------------------------------------------------------
 synth:
