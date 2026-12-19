@@ -6,7 +6,7 @@
 //           (ID_WIDTH=4, MEM_BYTES=3072), with a passive axi4_protocol_checker
 //           and an axi4_coverage collector on the same interface.
 //
-// Tests (+TEST=): smoke | incr | wrap | fixed | narrow | errors | boundary | random
+// Tests (+TEST=): smoke | incr | wrap | wrap_top | fixed | narrow | errors | boundary | random
 // Options       : +SEED=<n> (default 1), +DUMP (VCD waves)
 //
 // The reference model mirrors the DUT's 4 KB window as 1024 words plus a
@@ -23,10 +23,11 @@
 // -----------------------------------------------------------------------------
 `timescale 1ns / 1ps
 
-module tb_axi4_mem_slave;
+module tb_axi4_mem_slave #(
+  parameter MEM_BYTES = 3072  // wrap_top runs with the entire 4 KB window enabled
+);
 
   localparam ID_WIDTH    = 4;
-  localparam MEM_BYTES   = 3072;     // offsets 0..0xBFF are OKAY, 0xC00.. SLVERR
   localparam RESP_OKAY   = 2'b00;
   localparam RESP_SLVERR = 2'b10;
 
@@ -178,22 +179,18 @@ module tb_axi4_mem_slave;
     input [2:0]  size;
     input [1:0]  burst;
     input integer bi;
-    integer nbytes, total, k;
-    reg [31:0] lower, upper, a;
+    integer nbytes, total;
+    reg [31:0] lower, offset;
     begin
       nbytes = 1 << size;
       total  = (len + 1) * nbytes;
       lower  = (addr / total) * total;
-      upper  = lower + total;
-      a      = addr;
-      for (k = 0; k < bi; k = k + 1) begin
-        if (burst != BT_FIXED) begin          // INCR / WRAP (2'b11 as INCR)
-          a = a + nbytes;
-          if (burst == BT_WRAP && a >= upper)
-            a = lower;
-        end
-      end
-      beat_addr_of = a;
+      offset = addr - lower;
+      case (burst)
+        BT_FIXED: beat_addr_of = addr;
+        BT_WRAP:  beat_addr_of = lower + ((offset + bi * nbytes) % total);
+        default:  beat_addr_of = addr + bi * nbytes;
+      endcase
     end
   endfunction
 
@@ -418,6 +415,32 @@ module tb_axi4_mem_slave;
     end
   endtask
 
+  // The top aligned wrap window ends at 2^32, which truncates to zero
+  // in a 32-bit register. Compare WRAP reads independently of WRAP writes,
+  // and verify full words after narrow lane updates.
+  task test_wrap_top;
+    begin
+      if (MEM_BYTES != 4096) begin
+        $display("[TB] %0t wrap_top requires MEM_BYTES=4096", $time);
+        sb_errors = sb_errors + 1;
+      end else begin
+        wr_burst(4'h1, 32'h0000_0fc0, 8'd15, 3'd2, BT_INCR);
+        rd_burst(4'h2, 32'hffff_fffc, 8'd3,  3'd2, BT_WRAP);
+
+        wr_burst(4'h3, 32'hffff_fffc, 8'd3,  3'd2, BT_WRAP);
+        rd_burst(4'h4, 32'h0000_0ff0, 8'd3,  3'd2, BT_INCR);
+
+        wr_burst(4'h5, 32'hffff_fff4, 8'd15, 3'd2, BT_WRAP);
+        rd_burst(4'h6, 32'h0000_0fc0, 8'd15, 3'd2, BT_INCR);
+        rd_burst(4'h7, 32'hffff_ffd4, 8'd15, 3'd2, BT_WRAP);
+
+        wr_burst(4'h8, 32'hffff_fffe, 8'd3,  3'd1, BT_WRAP);
+        rd_burst(4'h9, 32'h0000_0ff8, 8'd1,  3'd2, BT_INCR);
+        rd_burst(4'ha, 32'hffff_fffc, 8'd3,  3'd1, BT_WRAP);
+      end
+    end
+  endtask
+
   // fixed: FIXED bursts hit one address every beat; the final beat persists
   task test_fixed;
     begin
@@ -616,6 +639,7 @@ module tb_axi4_mem_slave;
     if      (testname == "smoke")    test_smoke;
     else if (testname == "incr")     test_incr;
     else if (testname == "wrap")     test_wrap;
+    else if (testname == "wrap_top") test_wrap_top;
     else if (testname == "fixed")    test_fixed;
     else if (testname == "narrow")   test_narrow;
     else if (testname == "errors")   test_errors;
