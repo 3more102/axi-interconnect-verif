@@ -16,7 +16,7 @@ how it is checked, and what the regression/coverage closure criteria are.
 | F07 | Lite interconnect arbitration + grant locking | scoreboard, completion | lite_ic: contention |
 | F08 | Lite interconnect concurrency (crossbar paths) | scoreboard | lite_ic: parallel, random |
 | F09 | AXI4 single-beat & INCR bursts (len 0–255) | scoreboard | mem: smoke, incr, random |
-| F10 | AXI4 WRAP bursts (len 1/3/7/15, wrap math) | scoreboard | mem: wrap |
+| F10 | AXI4 WRAP bursts (len 1/3/7/15, wrap math) | scoreboard | mem: wrap, wrap_top |
 | F11 | AXI4 FIXED bursts | scoreboard | mem: fixed |
 | F12 | AXI4 narrow transfers (size 0/1, lanes/strobes) | scoreboard | mem: narrow |
 | F13 | AXI4 per-beat SLVERR + partial-burst semantics | scoreboard + rresp_buf | mem: errors, boundary |
@@ -42,17 +42,18 @@ how it is checked, and what the regression/coverage closure criteria are.
 A test passes only if **all three** report zero errors AND the test's own
 sequencing completed (watchdog not hit).
 
-## 3. Regression matrix (24 tests, 28 runs)
+## 3. Regression matrix (25 tests, 29 runs)
 
 | TB | Tests |
 |----|-------|
 | tb_axi4_lite_slave | smoke, strobes, errors, aliasing, random |
 | tb_axi4_lite_interconnect | targeted, decerr, contention, parallel, **fairness**, random |
 | tb_axi4_mem_slave | smoke, incr, wrap, fixed, narrow, errors, boundary, random |
+| tb_axi4_mem_slave_full | wrap_top (same TB with 4096 valid bytes) |
 | tb_axi4_interconnect | targeted, decerr, parallel, contention, random |
 
 24 distinct tests. Default seed 1; the four `random` tests are additionally
-rerun at SEED=7, giving **28 runs**.
+rerun at SEED=7, giving **29 runs**.
 
 (Earlier revisions of this section said "20 runs" in the heading and "23 runs
 total" in the note; neither matched the listed tests. The counts above are the
