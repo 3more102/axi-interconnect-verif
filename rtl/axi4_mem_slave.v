@@ -98,7 +98,10 @@ module axi4_mem_slave #(
     // Per-beat next-address function (shared by write and read engines).
     // FIXED: constant. INCR (01 and reserved 11): += 2^size.
     // WRAP: += 2^size, wrapping back to the lower boundary when the
-    // upper boundary (lower + (len+1)*2^size) is reached.
+    // upper boundary (lower + (len+1)*2^size) is reached. Legal WRAP
+    // transfers are size-aligned, so the step hits that boundary exactly.
+    // Comparing equality in the 32-bit address space also works when
+    // the exclusive upper boundary is 2^32 (represented here as zero).
     // ------------------------------------------------------------------
     function [31:0] next_beat_addr;
         input [31:0] cur;
@@ -111,7 +114,7 @@ module axi4_mem_slave #(
             inc = cur + (32'd1 << size);
             case (burst)
                 BURST_FIXED: next_beat_addr = cur;
-                BURST_WRAP:  next_beat_addr = (inc >= wup) ? wlo : inc;
+                BURST_WRAP:  next_beat_addr = (inc == wup) ? wlo : inc;
                 default:     next_beat_addr = inc;   // INCR (2'b01, 2'b11)
             endcase
         end

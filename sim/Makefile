@@ -31,8 +31,8 @@ SEED ?=
 DUMP ?=
 
 # Regression matrix (VERIF_PLAN.md section 3), plus the `fairness` test added by
-# the mutation audit. 24 distinct tests; the four `random` tests are
-# additionally rerun at SEED=7, giving 28 runs.
+# the mutation audit. 25 distinct tests; the four `random` tests are
+# additionally rerun at SEED=7, giving 29 runs.
 REGRESS_S1 := \
   tb_axi4_lite_slave:smoke \
   tb_axi4_lite_slave:strobes \
@@ -48,6 +48,7 @@ REGRESS_S1 := \
   tb_axi4_mem_slave:smoke \
   tb_axi4_mem_slave:incr \
   tb_axi4_mem_slave:wrap \
+  tb_axi4_mem_slave_full:wrap_top \
   tb_axi4_mem_slave:fixed \
   tb_axi4_mem_slave:narrow \
   tb_axi4_mem_slave:errors \
@@ -75,6 +76,7 @@ $(BUILD) $(LOGS):
 compile: $(BUILD)/tb_axi4_lite_slave.vvp \
          $(BUILD)/tb_axi4_lite_interconnect.vvp \
          $(BUILD)/tb_axi4_mem_slave.vvp \
+         $(BUILD)/tb_axi4_mem_slave_full.vvp \
          $(BUILD)/tb_axi4_interconnect.vvp
 
 $(BUILD)/tb_axi4_lite_slave.vvp: filelists/lite_slave.f $(SRC) | $(BUILD)
@@ -85,6 +87,9 @@ $(BUILD)/tb_axi4_lite_interconnect.vvp: filelists/lite_ic.f $(SRC) | $(BUILD)
 
 $(BUILD)/tb_axi4_mem_slave.vvp: filelists/mem_slave.f $(SRC) | $(BUILD)
 	$(IVERILOG) $(IVFLAGS) -o $@ -f $<
+
+$(BUILD)/tb_axi4_mem_slave_full.vvp: filelists/mem_slave.f $(SRC) | $(BUILD)
+	$(IVERILOG) $(IVFLAGS) -s tb_axi4_mem_slave -Ptb_axi4_mem_slave.MEM_BYTES=4096 -o $@ -f $<
 
 $(BUILD)/tb_axi4_interconnect.vvp: filelists/ic.f $(SRC) | $(BUILD)
 	$(IVERILOG) $(IVFLAGS) -o $@ -f $<
