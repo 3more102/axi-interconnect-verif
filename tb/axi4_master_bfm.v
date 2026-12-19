@@ -115,13 +115,11 @@ module axi4_master_bfm #(
         integer    total;
         integer    lane;
         reg [31:0] wrap_lower;
-        reg [31:0] wrap_upper;
         reg [31:0] beat_addr;
     begin
         nbytes     = (32'd1 << size);
         total      = (len + 32'd1) * nbytes;
         wrap_lower = (addr / total) * total;   // start aligned down to total
-        wrap_upper = wrap_lower + total;       // wrap boundary
         beat_addr  = addr;
 
         // ---- AW phase (random start delay) ----
@@ -150,11 +148,11 @@ module axi4_master_bfm #(
             m_axi_wvalid <= 1'b0;
             m_axi_wlast  <= 1'b0;
             // advance beat address per burst type
-            if (burst != 2'b00) begin      // INCR / WRAP (2'b11 as INCR)
+            // Wrap within the local window, even at the highest address.
+            if (burst == 2'b10)
+                beat_addr = wrap_lower + ((beat_addr - wrap_lower + nbytes) % total);
+            else if (burst != 2'b00)       // INCR (2'b01, 2'b11)
                 beat_addr = beat_addr + nbytes;
-                if (burst == 2'b10 && beat_addr >= wrap_upper)
-                    beat_addr = wrap_lower;
-            end
         end
 
         // ---- B phase (random bready delay) ----
@@ -189,7 +187,6 @@ module axi4_master_bfm #(
         integer    total;
         integer    lane;
         reg [31:0] wrap_lower;
-        reg [31:0] wrap_upper;
         reg [31:0] beat_addr;
         reg [31:0] mask;
         reg [1:0]  worst;
@@ -197,7 +194,6 @@ module axi4_master_bfm #(
         nbytes     = (32'd1 << size);
         total      = (len + 32'd1) * nbytes;
         wrap_lower = (addr / total) * total;
-        wrap_upper = wrap_lower + total;
         beat_addr  = addr;
         worst      = 2'b00;
         case (size)
@@ -247,11 +243,11 @@ module axi4_master_bfm #(
             end
             m_axi_rready <= 1'b0;
             // advance beat address per burst type
-            if (burst != 2'b00) begin      // INCR / WRAP (2'b11 as INCR)
+            // Wrap within the local window, even at the highest address.
+            if (burst == 2'b10)
+                beat_addr = wrap_lower + ((beat_addr - wrap_lower + nbytes) % total);
+            else if (burst != 2'b00)       // INCR (2'b01, 2'b11)
                 beat_addr = beat_addr + nbytes;
-                if (burst == 2'b10 && beat_addr >= wrap_upper)
-                    beat_addr = wrap_lower;
-            end
         end
         resp = worst;
     end
