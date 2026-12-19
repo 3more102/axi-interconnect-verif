@@ -190,7 +190,10 @@ Behavior:
 - **Burst types:** FIXED (`2'b00`, address constant), INCR (`2'b01`,
   address += 2^size each beat), WRAP (`2'b10`, wrap boundary = (start address
   aligned down to (len+1)·2^size) + (len+1)·2^size). Compute the per-beat
-  address sequence exactly per AXI4 spec. `2'b11` treated as INCR.
+  address sequence exactly per AXI4 spec, including the highest 32-bit
+  wrap window: its exclusive upper bound is 2^32, represented as zero in
+  32 bits, but only the beat reaching that boundary wraps. `2'b11`
+  is treated as INCR.
 - **Narrow transfers** (size 0/1/2 on the 32-bit bus): the slave always
   reads/writes the addressed **word** (`addr[11:2]`); write lanes are selected
   purely by `wstrb` (master/BFM drives correct lanes); read always returns the
