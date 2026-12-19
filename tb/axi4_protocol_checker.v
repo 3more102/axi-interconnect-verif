@@ -276,7 +276,24 @@ module axi4_protocol_checker #(
     // PC13: per-ID outstanding write counters
     reg [2:0]  aw_out   [0:NIDS-1];
 
-    integer bytes;
+    // The first INCR transfer ends at its aligned container boundary.
+    // Starting the full span at AxADDR would count padding past that
+    // boundary again for unaligned starts (Arm IHI 0022H A3.4.1).
+    function incr_crosses_page;
+        input [31:0] addr;
+        input [7:0]  len;
+        input [2:0]  size;
+        integer beat_bytes;
+        integer page_offset_aligned;
+        integer span;
+        begin
+            beat_bytes = 1 << size;
+            page_offset_aligned = (addr[11:0] / beat_bytes) * beat_bytes;
+            span = (len + 1) * beat_bytes;
+            incr_crosses_page = page_offset_aligned + span > 4096;
+        end
+    endfunction
+
     integer align_mask;
     integer exp_len;
 
@@ -319,8 +336,7 @@ module axi4_protocol_checker #(
                         viol("PC10: WRAP AWADDR not aligned to 2^AWSIZE");
                 end
                 if (awburst == 2'b01 || awburst == 2'b11) begin
-                    bytes = (awlen + 1) << awsize;
-                    if ((awaddr % 4096) + bytes > 4096)
+                    if (incr_crosses_page(awaddr, awlen, awsize))
                         viol("PC11: write burst crosses a 4KB boundary");
                 end
 
@@ -388,8 +404,7 @@ module axi4_protocol_checker #(
                         viol("PC10: WRAP ARADDR not aligned to 2^ARSIZE");
                 end
                 if (arburst == 2'b01 || arburst == 2'b11) begin
-                    bytes = (arlen + 1) << arsize;
-                    if ((araddr % 4096) + bytes > 4096)
+                    if (incr_crosses_page(araddr, arlen, arsize))
                         viol("PC11: read burst crosses a 4KB boundary");
                 end
 
