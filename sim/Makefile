@@ -123,3 +123,11 @@ synth:
 
 clean:
 	rm -rf $(BUILD) $(LOGS) *.vcd
+
+# Standalone negative controls for the passive checker.
+.PHONY: test-bresp-order
+test-bresp-order: $(BUILD)/checker_bresp_order.vvp
+	$(VVP) $<
+
+$(BUILD)/checker_bresp_order.vvp: ../tb/axi4_protocol_checker.v ../tb/tb_axi4_checker_bresp_order.v | $(BUILD)
+	$(IVERILOG) $(IVFLAGS) -s tb_axi4_checker_bresp_order -o $@ $^

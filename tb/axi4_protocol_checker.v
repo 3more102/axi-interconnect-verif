@@ -17,7 +17,7 @@
 //   PC10 WRAP bursts have len in {1,3,7,15} and an address aligned to 2^size.
 //   PC11 no burst crosses a 4 KB boundary.
 //   PC12 all VALIDs low while aresetn == 0 (sampled on posedge).
-//   PC13 no B response for an ID with no outstanding write.
+//   PC13 no BVALID before a write has completed AW and its final W beat.
 //
 // Outstanding-transaction tracking is bounded (depth 4 per queue, IDs 0..31);
 // overflowing that bound is itself reported, so the checker can never go
@@ -263,6 +263,7 @@ module axi4_protocol_checker #(
     // PC08: FIFO of accepted AWLENs (write data is never interleaved in AXI4,
     // so W beats always belong to the oldest outstanding AW)
     reg [7:0]  awlen_fifo [0:DEPTH-1];
+    reg [4:0]  awid_fifo  [0:DEPTH-1];
     reg [2:0]  awlen_cnt;
     reg [1:0]  awlen_head;
     reg [8:0]  w_beat;
@@ -275,6 +276,7 @@ module axi4_protocol_checker #(
 
     // PC13: per-ID outstanding write counters
     reg [2:0]  aw_out   [0:NIDS-1];
+    reg [2:0]  w_done   [0:NIDS-1]; // AW plus correctly timed WLAST, awaiting B
 
     integer bytes;
     integer align_mask;
@@ -289,6 +291,7 @@ module axi4_protocol_checker #(
             arq_head[k] = 2'd0;
             r_beat[k]   = 9'd0;
             aw_out[k]   = 3'd0;
+            w_done[k]   = 3'd0;
         end
         for (k = 0; k < NIDS*DEPTH; k = k + 1)
             arq_len[k] = 8'd0;
@@ -304,8 +307,21 @@ module axi4_protocol_checker #(
                 arq_head[k] = 2'd0;
                 r_beat[k]   = 9'd0;
                 aw_out[k]   = 3'd0;
+                w_done[k]   = 3'd0;
             end
         end else begin
+            // BVALID must follow both address and final data handshakes.
+            // Check before accepting this edge's AW or W: a newly sampled
+            // handshake cannot authorize a BVALID already high on that edge.
+            if (bvalid === 1'b1) begin
+                if (w_done[bid_x] == 0)
+                    violn("PC13: BVALID before completed write", bid_x, 0);
+                else if (b_hs) begin
+                    w_done[bid_x] = w_done[bid_x] - 1;
+                    aw_out[bid_x] = aw_out[bid_x] - 1;
+                end
+            end
+
             //---------------------------------------------------------------
             // AW handshake: PC10, PC11, push PC08 FIFO, bump PC13 counter
             //---------------------------------------------------------------
@@ -328,6 +344,7 @@ module axi4_protocol_checker #(
                     viol("PC08: more than 4 outstanding writes, cannot track");
                 else begin
                     awlen_fifo[(awlen_head + awlen_cnt) % DEPTH] = awlen;
+                    awid_fifo[(awlen_head + awlen_cnt) % DEPTH] = awid_x;
                     awlen_cnt = awlen_cnt + 1;
                 end
 
@@ -349,6 +366,11 @@ module axi4_protocol_checker #(
                         exp_len = awlen_fifo[awlen_head] + 1;
                         if (w_beat != exp_len)
                             violn("PC08: WLAST on wrong beat", w_beat, exp_len);
+                        else if (w_done[awid_fifo[awlen_head]] >= DEPTH)
+                            viol("PC13: completed write tracking overflow");
+                        else
+                            w_done[awid_fifo[awlen_head]] =
+                                w_done[awid_fifo[awlen_head]] + 1;
                         awlen_head = (awlen_head + 1) % DEPTH;
                         awlen_cnt  = awlen_cnt - 1;
                     end
@@ -362,17 +384,6 @@ module axi4_protocol_checker #(
                     awlen_cnt  = awlen_cnt - 1;
                     w_beat     = 0;
                 end
-            end
-
-            //---------------------------------------------------------------
-            // B handshake: PC13
-            //---------------------------------------------------------------
-            if (b_hs) begin
-                if (aw_out[bid_x] == 0)
-                    violn("PC13: B response for ID with no outstanding write",
-                          bid_x, 0);
-                else
-                    aw_out[bid_x] = aw_out[bid_x] - 1;
             end
 
             //---------------------------------------------------------------

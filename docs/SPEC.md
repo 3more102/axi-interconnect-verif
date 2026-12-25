@@ -343,8 +343,11 @@ Checks PC01–PC07, PC12 as above, plus:
   outstanding AR.
 - **PC10**: WRAP bursts must have len ∈ {1,3,7,15} and address aligned to 2^size.
 - **PC11**: no burst may cross a 4 KB boundary (check at AW/AR handshake).
-- **PC13**: B response for an ID with no outstanding write (per-ID outstanding
-  write counters).
+- **PC13**: BVALID is unsolicited until an AW and its correctly timed WLAST
+  handshake have occurred on prior edges (per-ID completed-write counters).
+  A stalled response still requires a completed write; B consumes it only on
+  a handshake. This checker assumes AW is accepted no later than WLAST, as
+  exercised by the full-AXI test traffic.
 
 ## 9. `tb/axi4_coverage.v` — module `axi4_coverage`
 
